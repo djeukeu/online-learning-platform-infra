@@ -13,7 +13,7 @@ resource "aws_db_subnet_group" "db_subnets" {
   subnet_ids = var.subnet_ids
 }
 
-resource "aws_secretsmanager_secret_rotation" "rds_secret_rotation" {
+resource "aws_secretsmanager_secret_rotation" "rds" {
   secret_id = aws_db_instance.db_instance.master_user_secret[0].secret_arn
 
   rotation_rules {
@@ -62,8 +62,7 @@ resource "aws_db_instance" "db_instance" {
   enabled_cloudwatch_logs_exports = local.default_log_exports[var.engine]
 
   depends_on = [
-    aws_iam_role_policy_attachment.rds_monitoring,
-    aws_cloudwatch_log_group.rds_log_group,
+    aws_iam_role_policy_attachment.amazon_rds_enhanced_monitoring_role,
+    aws_cloudwatch_log_group.rds_logs,
   ]
-
 }
