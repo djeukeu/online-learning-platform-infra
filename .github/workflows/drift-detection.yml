@@ -1,7 +1,9 @@
 name: Drift Detection CI
-run-name: ${{ github.actor }} triggered drift detection for ${{ inputs.branch }}
+run-name: ${{ github.actor }} triggered drift detection for ${{ inputs.branch || 'scheduled branches' }}
 
 on:
+  schedule:
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       branch:
@@ -19,21 +21,29 @@ permissions:
 
 env:
   TF_VERSION: 1.16.1
-  TF_STATE_KEY: ${{ inputs.branch == 'master' && 'online-learning/terraform.tfstate' || 'online-learning/stage/terraform.tfstate' }}
 
 jobs:
   drift_detection:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ github.event_name == 'schedule' && fromJSON('["develop","master"]') || fromJSON(format('["{0}"]', inputs.branch)) }}
+    concurrency:
+      group: terraform-${{ matrix.branch }}
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: ./terraform
     env:
       TF_VAR_eks_admin_role_arn: ${{ secrets.AWS_ROLE }}
+      TF_STATE_KEY: ${{ matrix.branch == 'master' && 'online-learning/terraform.tfstate' || 'online-learning/stage/terraform.tfstate' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ matrix.branch }}
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
         with:
@@ -46,14 +56,18 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
       - name: Write terraform variable files
         env:
-          TF_VARS: ${{ inputs.branch == 'master' && secrets.TF_PROD_VARS || secrets.TF_STAGE_VARS }}
+          TF_VARS: ${{ matrix.branch == 'master' && secrets.TF_PROD_VARS || secrets.TF_STAGE_VARS }}
         run: printf '%s\n' "$TF_VARS" > terraform.tfvars
       - name: Terraform Init
-        run: terraform init -backend-config="key=$TF_STATE_KEY"
+        run: terraform init -input=false -backend-config="key=$TF_STATE_KEY"
       - name: Detect Drift
         id: drift
+        shell: bash
         run: |
-          terraform plan -detailed-exitcode -lock=false -out=tfplan && code=0 || code=$?
+          set +e
+          terraform plan -refresh-only -input=false -detailed-exitcode -lock-timeout=5m -out=tfplan
+          code=$?
+          set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Summarize drift
         if: steps.drift.outputs.code == '0' || steps.drift.outputs.code == '2'
@@ -61,15 +75,16 @@ jobs:
           PLAN_EXIT_CODE: ${{ steps.drift.outputs.code }}
         run: |
           if [ "$PLAN_EXIT_CODE" -eq 0 ]; then
-            echo "## No drift detected" >> "$GITHUB_STEP_SUMMARY"
+            echo "## No out-of-band drift detected" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "## Drift detected" >> "$GITHUB_STEP_SUMMARY"
+            echo "## Out-of-band drift detected" >> "$GITHUB_STEP_SUMMARY"
             terraform show -json tfplan | jq -r '
-              [.resource_changes[]? | select(.change.actions != ["no-op"]) | .address] |
+              [.resource_drift[]? | select(.change.actions != ["no-op"]) |
+                "\(.address) (\(.change.actions | join(", ")))"] |
               if length == 0 then
-                "Terraform reported changes, but did not list resource addresses."
+                "Terraform reported changes, but did not list resource drift entries."
               else
-                "Resources with detected changes:\n" +
+                "Resources with out-of-band changes:\n" +
                 (map("- `\(.)`") | join("\n"))
               end
             ' >> "$GITHUB_STEP_SUMMARY"
@@ -80,14 +95,14 @@ jobs:
         run: |
           case "$PLAN_EXIT_CODE" in
             0)
-              echo "No drift detected"
+              echo "No out-of-band drift detected"
               ;;
             1)
               echo "Terraform plan failed"
               exit 1
               ;;
             2)
-              echo "Drift detected: Terraform plan contains changes"
+              echo "Out-of-band drift detected"
               exit 1
               ;;
             *)
