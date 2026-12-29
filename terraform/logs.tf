@@ -4,3 +4,10 @@ resource "aws_cloudwatch_log_group" "eks_cluster_logs" {
   name              = "/aws/eks/${local.eks_cluster_name}/cluster"
   retention_in_days = 30
 }
+
+resource "aws_cloudwatch_log_group" "eks_container_insights_logs" {
+  for_each = toset(["application", "dataplane", "host", "performance"])
+
+  name              = "/aws/containerinsights/${local.eks_cluster_name}/${each.value}"
+  retention_in_days = 30
+}

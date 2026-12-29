@@ -159,6 +159,10 @@ resource "aws_eks_addon" "eks_cluster_cw_observability" {
   cluster_name = aws_eks_cluster.eks_cluster.name
   addon_name   = "amazon-cloudwatch-observability"
 
+  configuration_values = jsonencode({
+    containerLogs = { enabled = true }
+  })
+
   depends_on = [aws_eks_pod_identity_association.cloudwatch_agent]
 }
 
@@ -168,7 +172,7 @@ resource "aws_eks_pod_identity_association" "cloudwatch_agent" {
   service_account = "cloudwatch-agent"
   role_arn        = aws_iam_role.cloudwatch_agent.arn
 
-  depends_on = [aws_eks_addon.eks_cluster_pod_agent]
+  depends_on = [aws_eks_addon.eks_cluster_pod_agent, aws_cloudwatch_log_group.eks_container_insights_logs]
 }
 
 resource "aws_eks_pod_identity_association" "eso" {
