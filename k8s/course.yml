@@ -95,6 +95,11 @@ spec:
                 configMapKeyRef:
                   name: project-env
                   key: app_env
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: project-env
+                  key: log_level
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

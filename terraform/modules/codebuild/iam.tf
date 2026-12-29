@@ -1,15 +1,19 @@
 data "aws_caller_identity" "current" {}
 
-data "aws_iam_policy_document" "codebuild_assume_role" {
-  statement {
-    effect  = "Allow"
-    actions = ["sts:AssumeRole"]
-
-    principals {
-      type        = "Service"
-      identifiers = ["codebuild.amazonaws.com"]
-    }
-  }
+resource "aws_iam_role" "codebuild" {
+  name = "${var.name}-codebuild-role"
+  assume_role_policy = jsonencode({
+    Version = "2008-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = "codebuild.amazonaws.com"
+        }
+        Action = "sts:AssumeRole"
+      },
+    ]
+  })
 }
 
 data "aws_iam_policy_document" "codebuild_policy" {
@@ -22,7 +26,7 @@ data "aws_iam_policy_document" "codebuild_policy" {
       "logs:CreateLogStream",
       "logs:PutLogEvents",
     ]
-    resources = ["${aws_cloudwatch_log_group.codebuild_log_group.arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.codebuild_logs.arn}:*"]
   }
 
   dynamic "statement" {
@@ -91,12 +95,8 @@ data "aws_iam_policy_document" "codebuild_policy" {
 
 }
 
-resource "aws_iam_role" "codebuild_role" {
-  name               = "${var.name}-codebuild-role"
-  assume_role_policy = data.aws_iam_policy_document.codebuild_assume_role.json
-}
 
 resource "aws_iam_role_policy" "codebuild_role_policy" {
-  role   = aws_iam_role.codebuild_role.id
+  role   = aws_iam_role.codebuild.id
   policy = data.aws_iam_policy_document.codebuild_policy.json
 }

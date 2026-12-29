@@ -22,11 +22,11 @@ resource "helm_release" "aws_lb_controller" {
     },
     {
       name  = "serviceAccount.name"
-      value = aws_iam_role.helm_role.id
+      value = aws_iam_role.helm.id
     },
     {
       name  = "serviceAccount.annotations.eks\\.amazonaws\\.com\\/role-arn"
-      value = aws_iam_role.helm_role.arn
+      value = aws_iam_role.helm.arn
     }
   ]
 

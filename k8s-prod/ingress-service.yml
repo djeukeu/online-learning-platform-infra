@@ -8,6 +8,22 @@ metadata:
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
     alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/actions.docs: >-
+      {"type":"fixed-response","fixedResponseConfig":{"contentType":"text/html","statusCode":"200","messageBody":"
+      <!DOCTYPE html><meta charset='utf-8'><title>API Docs</title>
+      <link rel='stylesheet' href='https://unpkg.com/swagger-ui-dist@5/swagger-ui.css'>
+      <div id='ui'></div>
+      <script src='https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js'></script>
+      <script src='https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js'></script>
+      <script>
+      SwaggerUIBundle({dom_id:'#ui',layout:'StandaloneLayout',
+      presets:[SwaggerUIBundle.presets.apis,SwaggerUIStandalonePreset],
+      urls:[
+      {name:'Auth',url:'/api/auth/api-docs.json'},
+      {name:'Course',url:'/api/course/api-docs.json'},
+      {name:'Payment',url:'/api/payment/api-docs.json'}
+      ]})
+      </script>"}}
 spec:
   ingressClassName: alb
   rules:
@@ -41,3 +57,10 @@ spec:
                 name: payment-service
                 port:
                   number: 4003
+          - path: /docs
+            pathType: Exact
+            backend:
+              service:
+                name: docs
+                port:
+                  name: use-annotation

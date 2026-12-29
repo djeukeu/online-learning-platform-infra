@@ -11,7 +11,6 @@ resource "aws_security_group" "codebuild_sg" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
-
 }
 
 resource "aws_codebuild_source_credential" "github" {
@@ -24,12 +23,12 @@ resource "aws_codebuild_project" "codebuild" {
   #checkov:skip=CKV_AWS_316:Privileged mode is enabled only for container image builds that require Docker.
   name          = var.name
   description   = "CodeBuild for ${var.name} service"
-  service_role  = aws_iam_role.codebuild_role.arn
+  service_role  = aws_iam_role.codebuild.arn
   build_timeout = 30
 
   source {
     type                = "GITHUB"
-    location            = var.github.repo_url
+    location            = var.github.url
     git_clone_depth     = 1
     report_build_status = true
     buildspec           = var.github.buildspec
@@ -81,7 +80,7 @@ resource "aws_codebuild_project" "codebuild" {
 
   logs_config {
     cloudwatch_logs {
-      group_name = aws_cloudwatch_log_group.codebuild_log_group.name
+      group_name = aws_cloudwatch_log_group.codebuild_logs.name
       status     = "ENABLED"
     }
   }
@@ -99,7 +98,7 @@ resource "aws_codebuild_project" "codebuild" {
   depends_on = [aws_codebuild_source_credential.github]
 }
 
-resource "aws_codebuild_webhook" "codebuild_webhook" {
+resource "aws_codebuild_webhook" "webhook" {
   project_name = aws_codebuild_project.codebuild.name
   build_type   = "BUILD"
 

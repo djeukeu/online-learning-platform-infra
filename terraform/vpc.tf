@@ -13,7 +13,7 @@ data "aws_availability_zones" "az_available" {
   all_availability_zones = true
 }
 
-resource "aws_subnet" "public_subnet" {
+resource "aws_subnet" "public" {
   #checkov:skip=CKV_AWS_130:Public subnets intentionally assign public IPs for internet-facing resources.
   for_each = toset(data.aws_availability_zones.az_available.names)
   vpc_id   = aws_vpc.vpc.id
@@ -30,7 +30,7 @@ resource "aws_subnet" "public_subnet" {
   }
 }
 
-resource "aws_subnet" "private_subnet" {
+resource "aws_subnet" "private" {
   for_each = toset(data.aws_availability_zones.az_available.names)
   vpc_id   = aws_vpc.vpc.id
   cidr_block = cidrsubnet(
@@ -55,12 +55,12 @@ resource "aws_eip" "nat_eip" {
 
 resource "aws_nat_gateway" "ngw" {
   allocation_id = aws_eip.nat_eip.id
-  subnet_id     = aws_subnet.public_subnet[data.aws_availability_zones.az_available.names[0]].id
+  subnet_id     = aws_subnet.public[data.aws_availability_zones.az_available.names[0]].id
 
   depends_on = [aws_internet_gateway.igw]
 }
 
-resource "aws_route_table" "public_route_table" {
+resource "aws_route_table" "public" {
   vpc_id = aws_vpc.vpc.id
 
   route {
@@ -69,8 +69,7 @@ resource "aws_route_table" "public_route_table" {
   }
 }
 
-resource "aws_route_table" "private_route_table" {
-
+resource "aws_route_table" "private" {
   vpc_id = aws_vpc.vpc.id
 
   route {
@@ -80,13 +79,13 @@ resource "aws_route_table" "private_route_table" {
 }
 
 resource "aws_route_table_association" "public_subnet_rtb_association" {
-  for_each       = aws_subnet.public_subnet
+  for_each       = aws_subnet.public
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.public_route_table.id
+  route_table_id = aws_route_table.public.id
 }
 
-resource "aws_route_table_association" "private_subnnet_rtb_association" {
-  for_each       = aws_subnet.private_subnet
+resource "aws_route_table_association" "private_subnet_rtb_association" {
+  for_each       = aws_subnet.private
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.private_route_table.id
+  route_table_id = aws_route_table.private.id
 }

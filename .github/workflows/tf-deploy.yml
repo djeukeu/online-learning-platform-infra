@@ -13,6 +13,10 @@ permissions:
   id-token: write
   contents: read
 
+concurrency:
+  group: tf-deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
 env:
   TF_VERSION: 1.16.1
   TF_STATE_KEY: ${{ github.ref_name == 'master' && 'online-learning/terraform.tfstate' || 'online-learning/stage/terraform.tfstate' }}
@@ -23,6 +27,8 @@ jobs:
     defaults:
       run:
         working-directory: ./terraform
+    env:
+      TF_VAR_eks_admin_role_arn: ${{ secrets.AWS_ROLE }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -32,6 +38,7 @@ jobs:
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -43,7 +50,41 @@ jobs:
         run: printf '%s\n' "$TF_VARS" > terraform.tfvars
       - name: Terraform Init
         run: terraform init -backend-config="key=$TF_STATE_KEY"
+      - name: Check existing state
+        id: state
+        shell: bash
+        run: |
+          COUNT=$(terraform state pull | jq -s '[.[].resources[]? | select(.mode == "managed")] | length')
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"  
       - name: Terraform Apply
-        env:
-          TF_VAR_eks_admin_role_arn: ${{ secrets.AWS_ROLE }}
+        id: tf-apply
         run: terraform apply -input=false -auto-approve
+      - name: Automatic failure rollback
+        if: failure() && steps.tf-apply.outcome == 'failure'
+        env:
+          PREVIOUS_COUNT: ${{ steps.state.outputs.count }}
+        run: |
+          if GOOD_SHA=$(git rev-parse -q --verify "refs/tags/deployed/${GITHUB_REF_NAME}^{commit}"); then
+            echo "::warning::Apply failed, rolling back to $GOOD_SHA"
+            git checkout --detach --force "$GOOD_SHA"
+            terraform init -input=false -reconfigure -backend-config="key=$TF_STATE_KEY"
+            terraform apply -input=false -auto-approve
+          elif [ "$PREVIOUS_COUNT" = "0" ]; then
+            echo "::warning::First deployment failed, destroying the resources it created"
+            terraform destroy -input=false -auto-approve
+          else
+            echo "::error::No deployment tag, but state already had $PREVIOUS_COUNT resources. Not destroying; fix manually."
+            exit 1
+          fi
+  record:
+    needs: deploy
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Tag last successful deployment
+        run: |
+          git tag -f "deployed/$GITHUB_REF_NAME" "$GITHUB_SHA"
+          git push -f origin "refs/tags/deployed/$GITHUB_REF_NAME"

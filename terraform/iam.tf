@@ -1,6 +1,55 @@
-locals {
-  service_account = "${var.app_name}-helm-role"
+resource "aws_iam_role" "eks_cluster" {
+  name                  = "${var.app_name}-eks-cluster-role"
+  force_detach_policies = true
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action = "sts:AssumeRole"
+      Effect = "Allow"
+      Principal = {
+        Service = "eks.amazonaws.com"
+      }
+    }]
+  })
 }
+
+resource "aws_iam_role_policy_attachment" "amazon_eks_cluster_policy" {
+  role       = aws_iam_role.eks_cluster.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+}
+
+resource "aws_iam_role" "eks_node_group" {
+  name                  = "${var.app_name}-eks-node-group-role"
+  force_detach_policies = true
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action = "sts:AssumeRole"
+      Effect = "Allow"
+      Principal = {
+        Service = "ec2.amazonaws.com"
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "eks_node_group_AmazonEKSWorkerNodePolicy" {
+  role       = aws_iam_role.eks_node_group.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+}
+
+resource "aws_iam_role_policy_attachment" "eks_node_group_AmazonEC2ContainerRegistryReadOnly" {
+  role       = aws_iam_role.eks_node_group.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+}
+
+resource "aws_iam_role_policy_attachment" "eks_node_group_AmazonEKS_CNI_Policy" {
+  role       = aws_iam_role.eks_node_group.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
+}
+
 
 resource "aws_iam_openid_connect_provider" "eks_oidc" {
   client_id_list = ["sts.amazonaws.com"]
@@ -31,14 +80,9 @@ data "aws_iam_policy_document" "helm_assume_role" {
   }
 }
 
-resource "aws_iam_role" "helm_role" {
-  assume_role_policy = data.aws_iam_policy_document.helm_assume_role.json
+resource "aws_iam_role" "helm" {
   name               = local.service_account
-}
-
-resource "aws_iam_role_policy_attachment" "helm_role_attach" {
-  role       = aws_iam_role.helm_role.name
-  policy_arn = aws_iam_policy.helm_policy.arn
+  assume_role_policy = data.aws_iam_policy_document.helm_assume_role.json
 }
 
 resource "aws_iam_policy" "helm_policy" {
@@ -46,57 +90,11 @@ resource "aws_iam_policy" "helm_policy" {
   policy = file("${path.module}/helm_iam_policy.json")
 }
 
-resource "aws_iam_role" "eks_cluster_role" {
-  name                  = "${var.app_name}-eks-cluster-role"
-  force_detach_policies = true
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
-      Principal = {
-        Service = "eks.amazonaws.com"
-      }
-    }]
-  })
+resource "aws_iam_role_policy_attachment" "helm_role_attach" {
+  role       = aws_iam_role.helm.name
+  policy_arn = aws_iam_policy.helm_policy.arn
 }
 
-resource "aws_iam_role_policy_attachment" "eks_cluster_AmazonEKSClusterPolicy" {
-  role       = aws_iam_role.eks_cluster_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
-}
-
-resource "aws_iam_role" "eks_node_group_role" {
-  name                  = "${var.app_name}-eks-node-group-role"
-  force_detach_policies = true
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
-      Principal = {
-        Service = "ec2.amazonaws.com"
-      }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "eks_node_group_AmazonEKSWorkerNodePolicy" {
-  role       = aws_iam_role.eks_node_group_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
-}
-
-resource "aws_iam_role_policy_attachment" "eks_node_group_AmazonEC2ContainerRegistryReadOnly" {
-  role       = aws_iam_role.eks_node_group_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
-}
-
-resource "aws_iam_role_policy_attachment" "eks_node_group_AmazonEKS_CNI_Policy" {
-  role       = aws_iam_role.eks_node_group_role.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
-}
 
 data "aws_iam_policy_document" "eks_pod_agent_trust" {
   statement {
@@ -130,7 +128,7 @@ data "aws_iam_policy_document" "eso_secrets" {
     content {
       effect    = "Allow"
       actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      resources = [statement.value.db_secret_arn]
+      resources = [statement.value.secret_arn]
     }
   }
 }
