@@ -1,0 +1,95 @@
+name: Drift Detection CI
+run-name: ${{ github.actor }} triggered drift detection for ${{ inputs.branch }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to check for infrastructure drift
+        required: true
+        type: choice
+        options:
+          - develop
+          - master
+        default: develop
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TF_VERSION: 1.16.1
+  TF_STATE_KEY: ${{ inputs.branch == 'master' && 'online-learning/terraform.tfstate' || 'online-learning/stage/terraform.tfstate' }}
+
+jobs:
+  drift_detection:
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: ./terraform
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE }}
+          aws-region: ${{ secrets.AWS_REGION }}
+      - name: Write terraform variable files
+        env:
+          TF_VARS: ${{ inputs.branch == 'master' && secrets.TF_PROD_VARS || secrets.TF_STAGE_VARS }}
+        run: printf '%s\n' "$TF_VARS" > terraform.tfvars
+      - name: Terraform Init
+        run: terraform init -backend-config="key=$TF_STATE_KEY"
+      - name: Detect Drift
+        id: drift
+        run: |
+          terraform plan -detailed-exitcode -lock=false -out=tfplan && code=0 || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Summarize drift
+        if: steps.drift.outputs.code == '0' || steps.drift.outputs.code == '2'
+        env:
+          PLAN_EXIT_CODE: ${{ steps.drift.outputs.code }}
+        run: |
+          if [ "$PLAN_EXIT_CODE" -eq 0 ]; then
+            echo "## No drift detected" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Drift detected" >> "$GITHUB_STEP_SUMMARY"
+            terraform show -json tfplan | jq -r '
+              [.resource_changes[]? | select(.change.actions != ["no-op"]) | .address] |
+              if length == 0 then
+                "Terraform reported changes, but did not list resource addresses."
+              else
+                "Resources with detected changes:\n" +
+                (map("- `\(.)`") | join("\n"))
+              end
+            ' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Evaluate drift result
+        env:
+          PLAN_EXIT_CODE: ${{ steps.drift.outputs.code }}
+        run: |
+          case "$PLAN_EXIT_CODE" in
+            0)
+              echo "No drift detected"
+              ;;
+            1)
+              echo "Terraform plan failed"
+              exit 1
+              ;;
+            2)
+              echo "Drift detected: Terraform plan contains changes"
+              exit 1
+              ;;
+            *)
+              echo "Terraform plan returned an unexpected exit code: $PLAN_EXIT_CODE"
+              exit 1
+              ;;
+          esac
