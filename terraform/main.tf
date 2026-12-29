@@ -160,7 +160,9 @@ resource "aws_eks_addon" "eks_cluster_cw_observability" {
   addon_name   = "amazon-cloudwatch-observability"
 
   configuration_values = jsonencode({
-    containerLogs = { enabled = true }
+    containerInsights     = { enabled = true }
+    containerLogs         = { enabled = true }
+    otelContainerInsights = { enabled = true }
   })
 
   depends_on = [aws_eks_pod_identity_association.cloudwatch_agent]

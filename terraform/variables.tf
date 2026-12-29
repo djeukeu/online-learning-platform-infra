@@ -32,6 +32,12 @@ variable "github_token" {
   type = string
 }
 
+variable "alert_email" {
+  description = "Optional email address for CloudWatch alarm notifications. The subscription must be confirmed."
+  type        = string
+  default     = null
+  nullable    = true
+}
 
 variable "eks_admin_role_arn" {
   description = "IAM role ARN to grant cluster administrator access."

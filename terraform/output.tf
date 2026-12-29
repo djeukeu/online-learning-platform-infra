@@ -5,6 +5,10 @@ output "eks_cluster" {
   }
 }
 
+output "observability_alert_topic_arn" {
+  value = aws_sns_topic.observability_alerts.arn
+}
+
 output "db_secret_arns" {
   value = {
     for service, database in module.database :

@@ -3,6 +3,7 @@ data "aws_caller_identity" "current" {}
 resource "aws_iam_role" "codebuild" {
   name = "${var.name}-codebuild-role"
   assume_role_policy = jsonencode({
+    Version = "2008-10-17"
     Statement = [
       {
         Effect = "Allow"
