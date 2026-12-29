@@ -4,5 +4,5 @@ metadata:
   name: project-env
 data:
   app_env: '${APP_ENV}'
-  log_level: 'info'
+  log_level: '${LOG_LEVEL}'
 
