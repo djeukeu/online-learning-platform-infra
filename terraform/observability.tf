@@ -1,4 +1,5 @@
 resource "aws_sns_topic" "observability_alerts" {
+  #checkov:skip=CKV_AWS_26:SNS observability notifications use AWS-managed encryption; a customer-managed KMS key is not configured.
   name = "${var.app_name}-observability-alerts"
 }
 

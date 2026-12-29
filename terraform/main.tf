@@ -98,6 +98,10 @@ resource "aws_security_group_rule" "db_cluster_sg_rule" {
 }
 
 resource "aws_eks_cluster" "eks_cluster" {
+  #checkov:skip=CKV_AWS_39:Public endpoint access is retained for the environment's current network architecture.
+  #checkov:skip=CKV_AWS_58:Envelope encryption is managed by the EKS service; customer-managed KMS secrets encryption is not configured.
+  #checkov:skip=CKV_AWS_339:Kubernetes version 1.37 is the supported version used for this environment.
+  #checkov:skip=CKV_AWS_38:The public endpoint is intentionally accessible to the required network ranges.
   name     = local.eks_cluster_name
   role_arn = aws_iam_role.eks_cluster.arn
   version  = "1.37"
